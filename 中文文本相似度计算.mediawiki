@@ -1,0 +1,283 @@
+
+原文链接：[https://hongsshop.com/chinese-text-similarity-calculation/]
+==中文文本相似度计算==
+
+对于机器而言，原始文本是没有意义的，因为他们不能以人类的方式理解每个词语的含义。只有把这些原始文本用数学模型表达出来，才能让机器理解它们的含义。应用不同，数学模型可能也会不同。如要计算两篇文章之间的关系，文本的分类聚类等问题，则要建立有效的数学模型来进行文本相似性计算。
+
+计算文本相似性的一种方式是计算Edit Distance，思想是获取一个词语编辑为另外一个词语的最少步骤来作为Edit Distance，对于文本计算的，就是在word的层面来获取两个文章的距离。这种方式非常耗时，时间复杂度是两篇文章长度的乘积。在硬件飞速发展的今天，可以解决复杂性问题，但另外一个问题是这种方法，即使某个词语都出现在两篇文章当中，但由于位置不同，也要进行删除和添加的步骤来计算相似性，而忽略了其同时出现在两篇文章这个条件，所以Edit Distance计算相似性的方法也不是十分有效的。
+
+而将词语出现次数作为基础的“词袋” （bag of word）的方式，将不会有以上的缺陷。把一篇文章用向量来表示，每个词语的出现次数将会体现在该向量中，最后用欧式距离来计算两篇文章相似度。虽然想法简单，但实践起来还是比较复杂的。
+
+==文本预处理==
+
+===将原始文本转换为“词袋”===
+
+SciKit中的CountVectorizer方法提供了一个很好的接口来将原始文本转化为向量形式：
+
+from sklearn.feature_extraction.text import CountVectorizer
+vectorizer = CountVectorizer(min_df=1)
+其中min_df和max_df可以指定词语的过滤条件，出现次数小于或大于该阈值的词语将被过滤掉。
+
+===中文分词===
+
+CountVectorizer可以很好地处理英文文本，因为英文不需要分词。而对于中文则需要进行预处理的预处理-中文分词。选择jieba分词作为分词工具。
+
+在安装jieba时是用命令行easy_install安装，在eclipse中出现import error，已解决。
+
+python命令行不能显示中文，一个简单的方法是安装uniout。
+
+中文分词和生成文本向量的代码
+
+<pre>
+# encoding=utf-8
+
+import os
+import sys
+import jieba
+import uniout
+
+import scipy as sp
+
+from sklearn.feature_extraction.text import CountVectorizer
+
+seg_list1 = jieba.cut("这是一篇关于机器学习的文章，实际上它没有多少有趣的东西。")
+str1 = " ".join(seg_list1)
+print(str1)
+print(", ".join(seg_list1))
+
+seg_list2 = jieba.cut("图像数据库会变得非常巨大。")
+str2 = " ".join(seg_list2)
+print(", ".join(seg_list2))
+
+seg_list3 = jieba.cut("大多数图像数据库可以永久存储图像。")
+str3 = " ".join(seg_list3)
+print(", ".join(seg_list3))
+
+seg_list4 = jieba.cut("图像数据库可以存储图像。")
+str4 = " ".join(seg_list4)
+print(", ".join(seg_list4))
+
+seg_list5 = jieba.cut("图像数据库可以存储图像。图像数据库可以存储图像。图像数据库可以存储图像。")
+str5 = " ".join(seg_list5)
+print(", ".join(seg_list5))
+
+#将文本转化成list，作为CountVectorizer的参数
+seg_list=[str1, str2, str3, str4, str5]
+
+vectorizer = CountVectorizer(min_df=1)
+X = vectorizer.fit_transform(seg_list)
+b2=vectorizer.get_feature_names()
+print(b2)
+print(X.toarray())
+
+</pre>
+
+输出结果为：
+
+[u'一篇', u'东西', u'关于', u'变得', u'可以', u'图像', u'多少', u'大多数', u'存储', u'学习', u'实际上', u'巨大', u'数据库', u'文章', u'有趣', u'机器', u'永久', u'没有', u'这是', u'非常']
+[[1 1 1 0 0 0 1 0 0 1 1 0 0 1 1 1 0 1 1 0]
+ [0 0 0 1 0 1 0 0 0 0 0 1 1 0 0 0 0 0 0 1]
+ [0 0 0 0 1 2 0 1 1 0 0 0 1 0 0 0 1 0 0 0]
+ [0 0 0 0 1 2 0 0 1 0 0 0 1 0 0 0 0 0 0 0]
+ [0 0 0 0 3 6 0 0 3 0 0 0 3 0 0 0 0 0 0 0]]
+
+===计算欧氏距离，并测试===
+
+<pre>
+new_post = jieba.cut("图像数据库。")
+str_new = " ".join(new_post)
+print str_new
+new_post_vec = vectorizer.transform([str_new])
+print(new_post_vec.toarray())
+
+def dist_raw(v1, v2):
+    delta = v1 - v2
+    return sp.linalg.norm(delta.toarray());
+
+print X.getrow(0);
+
+similar1 = dist_raw(X.getrow(0), new_post_vec)
+print similar1
+
+similar2 = dist_raw(X.getrow(1), new_post_vec)
+print similar2
+
+similar3 = dist_raw(X.getrow(2), new_post_vec)
+print similar3
+
+similar4 = dist_raw(X.getrow(3), new_post_vec)
+print similar4
+
+similar5 = dist_raw(X.getrow(4), new_post_vec)
+print similar5
+</pre>
+
+结果为：
+
+3.60555127546
+1.73205080757
+2.2360679775
+1.73205080757
+6.8556546004
+
+可以看出结果不是很令人满意，如第一篇和最后一篇的长度对测试文章的相似度影响比较大。最后一篇是第四篇的重复，两者应该相同，但结果相差很大。下面的两个向量解释了为什么相似度是不一样的。
+
+ [0 0 0 0 1 2 0 0 1 0 0 0 1 0 0 0 0 0 0 0]
+ [0 0 0 0 3 6 0 0 3 0 0 0 3 0 0 0 0 0 0 0]]
+很显然，仅仅用统计词频的方法用来表示文本，有点过于简单。
+
+标准化向量的欧式距离
+
+把向量标准化，也就是归一化可以解决上述重复内容所带来的相似度计算问题，从数学意义上来讲归一化将词语的出现次数更改为出现的频率。
+
+代码为：
+
+<pre>
+def dist_norm(v1, v2):
+    v1_normalized = v1/sp.linalg.norm(v1.toarray())
+    v2_normalized = v2/sp.linalg.norm(v2.toarray())
+    delta = v1_normalized - v2_normalized
+    return sp.linalg.norm(delta.toarray())
+</pre>
+相似度计算结果如下，看起来好多了。
+
+post1: 1.41421356237
+post2: 0.857373276894
+post3: 0.76536686473
+post4: 0.629628897467
+post5: 0.629628897467
+中文停用词
+
+CountVectorizer有默认的英文停用词库，但没有中文停用词库，要使用中文停用词库需要给参数stop_words赋值。
+<pre>
+stpwrdlst = [u'多少', u'它', u'可以']
+vectorizer = CountVectorizer(min_df=1, stop_words = stpwrdlst)
+print(vectorizer.get_stop_words())
+</pre>
+
+stpwrdlst只是用来测试，可以从文件中读入更丰富的形成标准的中文停用词。
+
+最初定义的stpwrdlst如下，运行后没有效果，加上‘u’之后才起到过滤的作用，所以处理中文要注意字符编码。
+
+stpwrdlst = ['多少', '它', '可以']
+没用unicode编码，‘多少’和‘可以’都没有过滤掉：
+
+chinese stop word
+
+使用unicode编码，‘多少’和‘可以’都过滤掉了：
+
+chinsese stop word countVectorizer 
+
+文章中的词语有些对识别文章内容的作用很大，贡献率很大，这些词语在相似度计算中应该给予其更大的权重，某些贡献率很小的词语，如停用词，则需过滤掉或者给予其较小的权重。那么这个权重怎样得到呢，这就是为什么“词袋”的方法使用TF-IDF的原因。
+
+TF IDF python sklearn 实现
+
+==TF-IDF原理==
+
+TF-IDF（term frequency–inverse document frequency）是一种用于资讯检索与文本挖掘的常用加权技术。TF-IDF是一种统计方法，用以评估一字词对于一个文件集或一个语料库中的其中一份文件的重要程度。字词的重要性随着它在文件中出现的次数成正比增加，但同时会随着它在语料库中出现的频率成反比下降。
+
+TF-IDF的主要思想是：如果某个词或短语在一篇文章中出现的频率TF高，并且在其他文章中很少出现，则认为此词或者短语具有很好的类别区分能力，适合用来分类。TF-IDF实际上是：TF * IDF，TF词频（Term Frequency），IDF逆向文件频率（Inverse Document Frequency）。
+
+TF:词条在文档d中出现的频率。
+
+IDF:如果包含词条t的文档越少，也就是n越小，IDF越大，则说明词条t具有很好的类别区分能力。
+
+===TF IDF 代码实现===
+
+TF IDF python sklearn 实现如下：
+
+<pre>
+import scipy as sp
+
+def tfidf(t, d, D):
+    tf = float(d.count(t)) / sum(d.count(w) for w in set(d))
+    idf = sp.log(float(len(D)) / (len([doc for doc in D if t in doc])))
+    return tf * idf
+</pre>
+使用TfidfVectorizer更加方便，中文文本相似度计算的代码为：
+
+<pre>
+# encoding=utf-8
+
+import os
+import sys
+import jieba
+import uniout
+
+import scipy as sp
+
+from sklearn.feature_extraction.text import TfidfVectorizer
+
+seg_list1 = jieba.cut("这是一篇关于机器学习的文章，实际上它没有多少有趣的东西。")
+str1 = " ".join(seg_list1)
+print("分词结果：")
+print(str1)
+
+seg_list2 = jieba.cut("图像数据库会变得非常巨大。")
+str2 = " ".join(seg_list2)
+print(str2)
+
+seg_list3 = jieba.cut("大多数图像数据库可以永久存储图像。")
+str3 = " ".join(seg_list3)
+print(str3)
+
+seg_list4 = jieba.cut("图像数据库可以存储图像。")
+str4 = " ".join(seg_list4)
+print(str4)
+
+seg_list5 = jieba.cut("图像数据库可以存储图像。图像数据库可以存储图像。图像数据库可以存储图像。")
+str5 = " ".join(seg_list5)
+print(str5)
+
+seg_list=[str1, str2, str3, str4, str5]
+
+stpwrdlst = ['多少', '它', '可以']
+
+vectorizer = TfidfVectorizer(min_df=1, stop_words = stpwrdlst)
+print("停用词：")
+print(vectorizer.get_stop_words())
+X = vectorizer.fit_transform(seg_list)
+b2=vectorizer.get_feature_names()
+print("词语序列：")
+print(b2)
+print("TF IDF Vector：")
+print(X.toarray())
+
+print("测试文章：")
+new_post = jieba.cut("图像数据库。")
+str_new = " ".join(new_post)
+print("测试文章分词结果：")
+print str_new
+new_post_vec = vectorizer.transform([str_new])
+
+print("测试文章的向量表示：")
+print(new_post_vec.toarray())
+
+
+def dist_norm(v1, v2):
+    v1_normalized = v1/sp.linalg.norm(v1.toarray())
+    v2_normalized = v2/sp.linalg.norm(v2.toarray())
+    delta = v1_normalized - v2_normalized
+    return sp.linalg.norm(delta.toarray())
+
+#print X.getrow(0);
+
+print("相似度计算结果：")
+
+similar1 = dist_norm(X.getrow(0), new_post_vec)
+print 'post1: ' + str(similar1)
+
+similar2 = dist_norm(X.getrow(1), new_post_vec)
+print 'post2: ' + str(similar2)
+
+similar3 = dist_norm(X.getrow(2), new_post_vec)
+print 'post3: ' + str(similar3)
+
+similar4 = dist_norm(X.getrow(3), new_post_vec)
+print 'post4: ' + str(similar4)
+
+similar5 = dist_norm(X.getrow(4), new_post_vec)
+print 'post5: ' + str(similar5)
+
+</pre>
+
